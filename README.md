@@ -55,12 +55,14 @@ params.illumina_run_dir
 params.output_dir
 ```
 
-The demux pipeline has additional parameter that affect the run. The defaults are near the start tof the *main.nf* file. For example,
-
-- params.p5_revcmp = 'False'   // Try setting this to 'True' if the demux_out *.bam files have few reads.
-- params.recipe = 'std_1'      // barcode 'recipe'. 'std_1' is the default, which is for non-MegaSci. 'std_2' is for MegaSci.
-
 *params.samplesheet_json* is the path to your samplesheet JSON file for the run. *params.illumina_run_dir* is the path to the Illumina flowcell directory, and *params.output_dir* is the path to the directory where the processing output is written to.
+
+The demux pipeline has additional parameters that affect the run. The defaults are near the start of the *main.nf* file. For example,
+
+```
+params.p5_revcmp = 'False'   // Try setting this to 'True' if the demux_out *.bam files have few reads.
+params.recipe = 'std_1'      // barcode 'recipe'. 'std_1' is the default, which is for non-MegaSci. 'std_2' is for MegaSci.
+```
 
 ### Make the samplesheet JSON file.
 
