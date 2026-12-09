@@ -14,7 +14,7 @@ const MAX_NUM_PLATES: usize = 16;
 /*
 ** Input reads from BAM
 **   https://github.com/alexdobin/STAR/blob/master/docs/STARsolo.md#input-reads-from-bam-files
-**   --soloInputSAMattrBarcodeSeq CR UR    --soloInputSAMattrBarcodeQual CY UY
+**   --soloInputSAMattrBarcodeSeq CR UR    --soloInputSAMattrBarcodeQual UY
 **   --readFilesIn input.bam --readFilesType SAM SE
 **   --readFilesCommand samtools view -F 0x100
 **   To output BAM tags into SAM/BAM file, add them to the list of standard tags in
@@ -1167,11 +1167,20 @@ fn process_reads(fastq1_file: &str,
     }
     else
     if(output_file_format == "bam") {
+/*
+** Replace base4-encoded well indices with well names.
+**
     let cell_barcode_string: String = format!("{:A>7}{:A>7}{:A>7}{:A>7}",
                                               rt_index_encoded,
                                               lig_index_encoded,
                                               p7_index_encoded,
                                               p5_index_encoded);
+*/
+    let cell_barcode_string: String = format!("{}_{}_{}_{}",
+                                              p5_well_name,
+                                              p7_well_name,
+                                              rt_well_name,
+                                              lig_well_name);
 
       let mut record: rust_htslib::bam::Record = rust_htslib::bam::Record::new();
 
@@ -1190,9 +1199,12 @@ fn process_reads(fastq1_file: &str,
                  &qual_bam);
 
       record.push_aux("CB".as_bytes(), rust_htslib::bam::record::Aux::String(&cell_barcode_string)).expect("Error: unable to add barcode sequence to BAM record tags.");
-      record.push_aux("CY".as_bytes(), rust_htslib::bam::record::Aux::String("CCCCCCCCCCCCCCCCCCCCCCCCCCCC")).expect("Error: unable to add barcode sequence to BAM record tags.");
-      record.push_aux("UB".as_bytes(), rust_htslib::bam::record::Aux::String(&umi_seq_string)).expect("Error: unable to add barcode quality values to BAM record tags.");
-      record.push_aux("UY".as_bytes(), rust_htslib::bam::record::Aux::String("CCCCCCCC")).expect("Error: unable to add barcode quality values to BAM record tags.");
+      record.push_aux("UB".as_bytes(), rust_htslib::bam::record::Aux::String(&umi_seq_string)).expect("Error: unable to add UMI sequence to BAM record tags.");
+      record.push_aux("UY".as_bytes(), rust_htslib::bam::record::Aux::String("CCCCCCCC")).expect("Error: unable to add UMI quality values to BAM record tags.");
+/*
+** Not valid for well names.
+      record.push_aux("CY".as_bytes(), rust_htslib::bam::record::Aux::String("CCCCCCCCCCCCCCCCCCCCCCCCCCCC")).expect("Error: unable to add barcode quality values to BAM record tags.");
+*/
 
       bam_writer_vec[sample_index].write(&record).expect("Error: unable to write record to BAM file.");
     }
