@@ -268,11 +268,10 @@ def check_for_duplicate_combinations(sample_index_list):
       for rt_index in rt_index_list:
         for p7_index in p7_index_list:
           for p5_index in p5_index_list:
-            entry_string = '%s|%s|%s|%s|%s' % (process_group, 
-                                               lane,
-                                               rt_index,
-                                               p7_index,
-                                               p5_index)
+            entry_string = '%s|%s|%s|%s' % ( lane,
+                                             rt_index,
+                                             p7_index,
+                                             p5_index)
             entry_list.append(entry_string)
             if(not entry_string in sample_index_subdict_lookup):
               sample_index_subdict_lookup[entry_string] = list()
@@ -290,7 +289,7 @@ def check_for_duplicate_combinations(sample_index_list):
       for subdict in sample_index_subdict_lookup[dup_entry]:
         if(not subdict in dup_subdict_list):
           dup_subdict_list.append(subdict)
-    print('Error: duplicate combination of process_group, lanes, rt_indices, p7_indices, and p5_indices', file=sys.stderr)
+    print('Error: duplicate combination of lanes, rt_indices, p7_indices, and p5_indices', file=sys.stderr)
     for subdict in dup_subdict_list:
       write_sample_index_dict(subdict, '  ')
       print('  --', file=sys.stderr)

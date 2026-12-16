@@ -70,7 +70,7 @@ import re
 #
 # Program version string.
 #
-program_version = '0.2.0'
+program_version = '0.2.1'
 
 
 #
@@ -87,19 +87,24 @@ MAX_NUM_PLATES = 16
 def read_barcodes(filename):
   well_barcode_dict = {}
   try:
-    with open(filename, 'r') as fh:
-      for line in fh:
-        toks = line.split()
-        ntoks = len(toks)
-        if(ntoks != 2):
-          print('Error: read_barcodes: unexpected number of tokens: %d' % (ntoks))
-          sys.exit(-1)
-        well = toks[0].upper()
-        seq  = toks[1]
-        well_barcode_dict[well] = seq
-  except:
-    print('Error: unable to open barcode file \"%s\"' % (filename), sys.stderr)
-    sys.exit(-1)
+    fh = open(filename, 'r')
+  except OSError as err:
+    print('Error: unable to open barcode file \'%s\': %s' % (filename, err.strerror), file=sys.stderr)
+    sys.exit(1)
+
+  with fh:
+    for line_number, line in enumerate(fh, start=1):
+      toks = line.split()
+      if(len(toks) == 0 or toks[0].startswith('#')):
+        continue
+      if(len(toks) != 2):
+        print('Error: barcode file \'%s\' line %d: expected 2 fields (well and sequence), found %d' % (filename, line_number, len(toks)), file=sys.stderr)
+        sys.exit(1)
+      well = toks[0].upper()
+      if(well in well_barcode_dict):
+        print('Error: barcode file \'%s\' line %d: duplicate well \'%s\'' % (filename, line_number, well), file=sys.stderr)
+        sys.exit(1)
+      well_barcode_dict[well] = toks[1]
   return(well_barcode_dict)
 
 
@@ -240,16 +245,29 @@ def make_barcode_seq_dict(barcode_path_dict, p7_well_to_index_dict, p5_well_to_i
     p7_file = barcode_path_dict[lane]['p7_file']
     p7_barcodes = read_barcodes(p7_file)
     barcode_seq_dict[lane]['p7'] = {}
+
+#    for well in p7_barcodes.keys():
+#      barcode_seq_dict[lane]['p7'][p7_well_to_index_dict[well]] = p7_barcodes[well]
+
     for well in p7_barcodes.keys():
+      if(well not in p7_well_to_index_dict):
+        print('Error: P7 barcode file \'%s\': unrecognized well name \'%s\'' % (p7_file, well), file=sys.stderr)
+        sys.exit(1)
       barcode_seq_dict[lane]['p7'][p7_well_to_index_dict[well]] = p7_barcodes[well]
+
     p5_file = barcode_path_dict[lane]['p5_file']
     p5_barcodes = read_barcodes(p5_file)
     barcode_seq_dict[lane]['p5'] = {}
+
     for well in p5_barcodes.keys():
-      if(p5_rcmp == 'True'):
+      if(well not in p5_well_to_index_dict):
+        print('Error: P5 barcode file \'%s\': unrecognized well name \'%s\'' % (p5_file, well), file=sys.stderr)
+        sys.exit(1)
+      if(p5_rcmp):
         barcode_seq_dict[lane]['p5'][p5_well_to_index_dict[well]] = reverse_complement(p5_barcodes[well])
       else:
         barcode_seq_dict[lane]['p5'][p5_well_to_index_dict[well]] = p5_barcodes[well]
+
   return(barcode_seq_dict)
 
 
@@ -328,7 +346,7 @@ def check_distinct_tuples(distinct_tuples):
       p7_state = p7_index_zero
     if(p5_state != None):
       if(p5_index_zero != p5_state):
-        print('make_bclconvert_samplesheet: error: P7 primers include both none and non-none.', file=sys.stderr)
+        print('make_bclconvert_samplesheet: error: P5 primers include both none and non-none.', file=sys.stderr)
         sys.exit(-1)
     else:
       p5_state = p5_index_zero
@@ -397,13 +415,22 @@ def dump_pcr_well_barcodes(distinct_tuples, barcode_seq_dict):
 ##############################
 
 
+def str_to_bool(value):
+  value_lower = value.strip().lower()
+  if(value_lower == 'true'):
+    return(True)
+  if(value_lower == 'false'):
+    return(False)
+  raise argparse.ArgumentTypeError('expected True or False, got \'%s\'' % (value))
+
+
 if __name__ == '__main__':
   parser = argparse.ArgumentParser(description='A program to make bcl-convert samplesheet file.')
   parser.add_argument('-i', '--input', required=True, default=None, help='Input JSON samplesheet filename (required string).')
   parser.add_argument('-o', '--output', required=True, default=None, help='Output bcl-convert samplesheet filename (required string).')
   parser.add_argument('-7', '--p7_file', required=True, default=None, help='P7 barcode file path.')
   parser.add_argument('-5', '--p5_file', required=True, default=None, help='P5 barcode file path.')
-  parser.add_argument('-r', '--p5_rcmp', required=True, default=None, help='P5 reverse complement (bool).')
+  parser.add_argument('-r', '--p5_rcmp', required=True, type=str_to_bool, help='Reverse complement P5 barcodes (True or False).')
   parser.add_argument('-v', '--version', action='version', version=program_version)
   args = parser.parse_args()
 

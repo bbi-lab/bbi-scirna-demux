@@ -4,6 +4,9 @@ import java.nio.file.Paths;
 ** Run parameters.
 */
 params.p5_revcmp = 'False'
+params.samplesheet_json = null
+params.illumina_run_dir = null
+params.output_dir = null
 
 
 /*
@@ -35,8 +38,10 @@ include { run_rna_rtlig_demux } from './modules/run_rna_rtlig_demux.nf'
 ** Run pipeline.
 */
 workflow {
-  def samplesheet_file = channel.value(params.samplesheet_json)
-  def illumina_run_dir = channel.value(params.illumina_run_dir)
+  check_params()
+
+  def samplesheet_file = channel.value(file(params.samplesheet_json).toString())
+  def illumina_run_dir = channel.value(file(params.illumina_run_dir).toString())
   def p7_barcode_file_default = channel.value(params.p7_barcode_file_default)
   def p5_barcode_file_default = channel.value(params.p5_barcode_file_default)
   def rt_barcode_file_default = channel.value(params.rt_barcode_file_default)
@@ -59,17 +64,59 @@ def make_pairwise_fastq_bclconvert(fastqs_bclconvert) {
   def fastq_pairs = []
   for(def fastq_path in fastqs_bclconvert) {
     def fastq_string = fastq_path.toString()
-    if(fastq_string =~ '.+_R1_[0-9]{3}.fastq.gz') {
+    if(fastq_string =~ /.+_R1_[0-9]{3}\.fastq\.gz/) {
       if(fastq_string =~ '/Undetermined_.+') {
         continue
       }
       def fastq_r1 = fastq_path
-      def fastq_r2 = Paths.get(fastq_string.replaceAll("_R1_", "_R2_"))
+      // def fastq_r2 = Paths.get(fastq_string.replaceAll("_R1_", "_R2_"))
+      def fastq_r2 = fastq_path.resolveSibling(fastq_path.name.replaceFirst(/_R1_(\d{3})\.fastq\.gz$/, '_R2_$1.fastq.gz'))
       def tuple = new Tuple(fastq_r1, fastq_r2) 
       fastq_pairs.add(tuple)
     }
   }
   return(fastq_pairs)
+}
+
+
+def check_params() {
+  def errors = []
+
+  if(!params.samplesheet_json) {
+    errors << 'params.samplesheet_json is not set'
+  }
+  else if(!file(params.samplesheet_json).isFile()) {
+    errors << "params.samplesheet_json: file not found: ${params.samplesheet_json}"
+  }
+
+  if(!params.illumina_run_dir) {
+    errors << 'params.illumina_run_dir is not set'
+  }
+  else if(!file(params.illumina_run_dir).isDirectory()) {
+    errors << "params.illumina_run_dir: directory not found: ${params.illumina_run_dir}"
+  }
+  else if(!file(params.illumina_run_dir).resolve('RunInfo.xml').exists()) {
+    errors << "params.illumina_run_dir: no RunInfo.xml in ${params.illumina_run_dir}"
+  }
+
+  if(!params.output_dir) {
+    errors << 'params.output_dir is not set'
+  }
+  else if(file(params.output_dir).exists() && !file(params.output_dir).isDirectory()) {
+    errors << "params.output_dir exists but is not a directory: ${params.output_dir}"
+  }
+
+  if(!(params.recipe in ['std_1', 'std_2'])) {
+    errors << "params.recipe must be 'std_1' or 'std_2', not '${params.recipe}'"
+  }
+
+  if(!(params.p5_revcmp.toString().toLowerCase() in ['true', 'false'])) {
+    errors << "params.p5_revcmp must be True or False, not '${params.p5_revcmp}'"
+  }
+
+  if(errors) {
+    error("Invalid parameters:\n  " + errors.join('\n  '))
+  }
 }
 
 

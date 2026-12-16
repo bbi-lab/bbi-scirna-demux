@@ -25,7 +25,11 @@ process run_bclconvert {
   bcl-convert \
     --bcl-input-directory $illumina_run \
     --output-directory fastqs_bclconvert \
-    --sample-sheet samplesheet_bclconvert.csv
+    --sample-sheet samplesheet_bclconvert.csv \
+    --bcl-num-parallel-tiles 1 \
+    --bcl-num-conversion-threads ${task.cpus} \
+    --bcl-num-compression-threads ${task.cpus} \
+    --bcl-num-decompression-threads ${task.cpus}
   """
 }
 
