@@ -1,12 +1,14 @@
-def demux_out = params.output_dir + '/demux_out'
-def demux_log = params.output_dir + '/demux_log'
-
 
 process run_rna_rtlig_demux {
   cache 'lenient'
 
+/*
   publishDir path: "${demux_out}", pattern: "*.bam", mode: 'copy'
   publishDir path: "${demux_log}", pattern: "*.json", mode: 'copy'
+*/
+
+  publishDir path: "${params.output_dir}/demux_out", pattern: "*.bam", mode: 'copy'
+  publishDir path: "${params.output_dir}/demux_log", pattern: "*.json", mode: 'copy'
 
   input:
   tuple path(fastq_read1), path(fastq_read2)
@@ -30,7 +32,7 @@ process run_rna_rtlig_demux {
                                            -l $ligation_file \
                                            -f bam \
                                            --recipe ${params.recipe} \
-                                           --ncpu 3
+                                           --ncpu ${task.cpus}
   """
 }
 

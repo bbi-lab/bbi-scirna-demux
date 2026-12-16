@@ -101,7 +101,7 @@ fn set_cl_options() -> Result<clap::Command, Box<dyn Error>> {
                   .number_of_values(1)
                   .default_value("1")
                   .value_parser(clap::value_parser!(usize))
-                  .help("Number of threads for BAM compression."))
+                  .help("Total number of threads, including BAM compression threads."))
         .arg(Arg::new("barcode_recipe")  // required=false, default 'std_1'
                   .long("recipe")
                   .number_of_values(1)
@@ -647,10 +647,32 @@ fn make_index_maps(sample_map_vec: &Vec<SampleMap>,
   ** sample_index_to_name_map values from
   ** sample_index_map.
   */
+/*
   for key in sample_indices_map.keys() {
     let sample_index = sample_indices_map[key].sample_index;
     sample_index_to_name_map[sample_index] = sample_indices_map[key].sample_name.clone();
     for index in &sample_indices_map[key].rt_indices {
+      well_index_to_sample_index_map[*index] = sample_index;
+    }
+  }
+*/
+
+  for key in sample_indices_map.keys() {
+    let sample_index = sample_indices_map[key].sample_index;
+    sample_index_to_name_map[sample_index] = sample_indices_map[key].sample_name.clone();
+  }
+
+  for key in sample_indices_map.keys() {
+    let sample_index = sample_indices_map[key].sample_index;
+    for index in &sample_indices_map[key].rt_indices {
+      let prev_index = well_index_to_sample_index_map[*index];
+      if(prev_index != 0 && prev_index != sample_index) {
+        let (ipl, well) = barcode_utils::index_to_well(*index, true).unwrap();
+        return(Err(format!("Error: RT well P{:02}-{} is assigned to both samples '{}' and '{}' in the same lane/P7/P5 combination.",
+                           ipl, well,
+                           sample_index_to_name_map[prev_index],
+                           sample_index_to_name_map[sample_index]).into()));
+      }
       well_index_to_sample_index_map[*index] = sample_index;
     }
   }
@@ -788,9 +810,20 @@ fn open_bam_writers(sample_index_to_name_map: &Vec<String>,
       bam_out_vec.push(Box::new(rust_htslib::bam::Writer::from_path(filename.clone(), &header, rust_htslib::bam::Format::Bam).expect(&format!("Error: unable to open file {}", filename.clone()))));
   }
 
+/*
   if(num_threads > 1) {
     for i in 0..(sample_index_to_name_map.len()) {
       let _ = bam_out_vec[i].set_threads(4_usize);
+    }
+  }
+*/
+
+  if(num_threads > 1) {
+    let thread_pool = rust_htslib::tpool::ThreadPool::new((num_threads - 1) as u32)
+                        .expect("Error: unable to create BAM compression thread pool.");
+    for i in 0..(sample_index_to_name_map.len()) {
+      bam_out_vec[i].set_thread_pool(&thread_pool)
+                    .expect("Error: unable to attach thread pool to BAM writer.");
     }
   }
 
@@ -930,6 +963,10 @@ fn process_reads(fastq1_file: &str,
     Err("Error: unrecognized recipe value.")?;
   }
 
+  let min_read1_length: usize = [lig_9_slice.end, umi_9_slice.end, rt_9_slice.end,
+                                 lig_10_slice.end, umi_10_slice.end, rt_10_slice.end]
+                                .into_iter().max().unwrap();
+
   println!("recipe: {}", recipe);
   println!("  lig_9_slice: {:#?}", lig_9_slice);
   println!("  umi_9_slice: {:#?}", umi_9_slice);
@@ -952,10 +989,30 @@ fn process_reads(fastq1_file: &str,
     }
 */
 
+/*
     reader1.read(&mut fastq_record1).expect(&format!("oh-no 1: nrecord: {}", nrecord));
     reader2.read(&mut fastq_record2).expect(&format!("oh-no 2: nrecord: {}", nrecord));
+
     if(fastq_record1.is_empty() || fastq_record2.is_empty()) {
       break;
+    }
+*/
+
+    reader1.read(&mut fastq_record1).expect(&format!("Error: unable to read record {} from {}", nrecord + 1, fastq1_file));
+    reader2.read(&mut fastq_record2).expect(&format!("Error: unable to read record {} from {}", nrecord + 1, fastq2_file));
+
+    let read1_done: bool = fastq_record1.is_empty();
+    let read2_done: bool = fastq_record2.is_empty();
+    if(read1_done && read2_done) {
+      break;
+    }
+    if(read1_done != read2_done) {
+      eprintln!("Error: read 1 and read 2 fastq files have different numbers of reads.");
+      eprintln!("  {} ended after {} reads; {} has more reads.",
+                if(read1_done) { fastq1_file } else { fastq2_file },
+                nrecord,
+                if(read1_done) { fastq2_file } else { fastq1_file });
+      std::process::exit(1);
     }
 
     nrecord += 1;
@@ -971,6 +1028,13 @@ fn process_reads(fastq1_file: &str,
     }
 
     let seq1 = fastq_record1.seq();
+
+    if(seq1.len() < min_read1_length) {
+      eprintln!("Error: read 1 record {} ({}) in {} has {} bases; recipe {} needs at least {}.",
+                nrecord, fastq_record1.id(), fastq1_file, seq1.len(), recipe, min_read1_length);
+      eprintln!("  Check the run's read 1 cycle count and the --recipe setting.");
+      std::process::exit(1);
+    }
 
     /*
     ** 9 base ligation barcode candidate.
@@ -1369,7 +1433,7 @@ fn main() {
   let cl_options = set_cl_options().unwrap();
   let cl_arg = cl_options.get_matches();
 
-  println!("Add a test of the read 1 length. It must be at least 34 for recipe std_1 and 35 for std_2.");
+  // println!("Add a test of the read 1 length. It must be at least 34 for recipe std_1 and 35 for std_2.");
 
   /*
   ** Get command line argument values.
@@ -1386,7 +1450,7 @@ fn main() {
 
   println!("");
   println!("fastq1:           {}", fastq1_file);
-  println!("fastq1:           {}", fastq2_file);
+  println!("fastq2:           {}", fastq2_file);
   println!("samplesheet:      {}", samplesheet_file);
   println!("rt default:       {}", default_rt_file);
   println!("ligation default: {}", default_ligation_file);
@@ -1487,6 +1551,7 @@ fn main() {
     eprintln!("       index encodable as a string of bases. You must");
     eprintln!("       decrease the value of MAX_NUM_PLATES in the");
     eprintln!("       rna_rtlig_demux program source file main.rs." );
+    std::process::exit(1);
   }
   let index_encoder = make_index_encoder((MAX_NUM_PLATES * 96 + 1) as u64).unwrap();
 /*
@@ -1514,7 +1579,10 @@ fn main() {
   **   o  well_index_to_sample_index_map: Vec<usize>: maps RT well index to sample index.
   **   o  sample_index_to_name_map: Vec<String>: mapes sample index to sample name string.
   */
-  let (well_index_to_sample_index_map, sample_index_to_name_map) = make_index_maps(&sample_map_vec, &mut rt_barcode_id_map).unwrap();
+  let (well_index_to_sample_index_map, sample_index_to_name_map) = make_index_maps(&sample_map_vec, &mut rt_barcode_id_map).unwrap_or_else(|e| {
+      eprintln!("{}", e);
+      std::process::exit(1);
+    });
 
 /*
   println!("well_index_to_sample_index_map:");

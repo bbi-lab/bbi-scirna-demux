@@ -8,7 +8,7 @@ This *bbi-scirna-demux* pipeline runs the Illumina *bcl-convert* program to make
 
 Install the following software
 
-- Nextflow: this pipeline uses Nextflow DSL2 so you must install a recent version of Nextflow. I use version 24.10.2 successfully. If you need to run the *bbi-dmux* and *bbi-sci* pipelines too, you will need two different Nextflow version so install the new Nextflow in its own location because the recent versions no longer support DSL1.
+- Nextflow: this pipeline uses Nextflow DSL2 so you must install a recent version of Nextflow. I use version 25.10.2 successfully. If you need to run the *bbi-dmux* and *bbi-sci* pipelines too, you will need two different Nextflow version so install the new Nextflow in its own location because the recent versions no longer support DSL1.
 - Rust: the *rna_rtlig_demux* program is written in Rust so you must install the Rust compiler.
 - rna_rtlig_demux: this program is a compiled program written in Rust so you must compile it and copy the executable to the *bbi-scirna-demux/bin* directory.
 - python3 interpreter: I use version 3.12.1 successfully.

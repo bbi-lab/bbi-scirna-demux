@@ -7,6 +7,6 @@ for fil in $lfil
 do
   out_fil=`echo $fil | sed 's/csv/json/'`
   out_path="test_jsons/$out_fil"
-  /Users/bge/git/bbi-scirna-demux/samplesheet/scirna_samplesheet.py -i $fil -o $out_path -n 4
+  ../scirna_samplesheet.py -i $fil -o $out_path -n 4
 #  echo "$fil  to  $out_path"
 done
