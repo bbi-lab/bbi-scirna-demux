@@ -139,6 +139,10 @@ o samplesheet118.csv      process_group: one group and one sample with two diffe
 
 o samplesheet120.csv      process_group: two lanes and three process groups
 
+o samplesheet121.csv      process_group: error: one sample name in two groups, same lane and PCR wells, different RT wells
+o samplesheet122.csv      process_group: error: one sample name in two groups, partly overlapping lanes and PCR wells
+o samplesheet123.csv      process_group: one sample name in two groups, same lane, distinct PCR wells
+
 
 ** additional tests
   extra cells in row
