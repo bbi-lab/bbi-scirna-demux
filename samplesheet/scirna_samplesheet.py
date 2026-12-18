@@ -225,6 +225,12 @@ Input (front-end) samplesheet format:
        o  the samples in the first group are given the value 1
        o  samples in additional groups are given successive integer
           values.
+       o  when a sample name is in more than one process_group, the rows
+          for that sample in the different groups must not share a
+          combination of lane, p7 well, and p5 well. The demultiplexed BAM
+          files are named by sample name, lane, p7, and p5, so different rt
+          wells are not sufficient to separate the groups. This program
+          exits with an error if it finds shared combinations.
 
   Notes:
     o  the well value sets are enclosed in quotes in this example because the
@@ -384,7 +390,7 @@ import copy
 #
 # Samplesheet JSON file version.
 #
-program_version = '0.2.0'
+program_version = '0.2.1'
 json_file_version = '2.0.0'
 
 
@@ -1769,7 +1775,9 @@ def make_samplesheet_indexes( column_name_list, samplesheet_row_list, number_lan
       elif( column_name_dict['type'] == 'library' ):
           library = element_string
       elif( column_name_dict['type'] == 'process_group' ):
-          process_group = element_string
+          # Write '01' as '1' so that downstream scripts, which compare
+          # process_group strings, do not see two process_groups.
+          process_group = str( int( element_string ) ) if element_string != '' else ''
       elif( column_name_dict['type'] == 'hash_file' ):
           hash_file = element_string
 
@@ -1807,6 +1815,43 @@ def check_pcr_indexes( row_out_list ):
     if( row_out['p7_index_list'] == [0] and row_out['p5_index_list'] == [0] ):
       print( 'Error: row %d: both p7 and p5 well indices are 0' % ( irow + 2 ) )
       sys.exit( 1 )
+
+def check_process_group_collisions( row_out_list ):
+  """
+  Check that a sample name that is in more than one process_group does
+  not share a lane, p7 well, and p5 well combination between the groups.
+  The demultiplexed BAM files are named by sample name, lane, p7 index,
+  and p5 index only, so the reads of such groups are written to the same
+  file, and each process group would be given the reads of both.
+  """
+  # (sample_name, lane, p7, p5) -> set of process_groups
+  group_map = {}
+  for row_out in row_out_list:
+    process_group = int( row_out['process_group'] ) if row_out['process_group'] != '' else 1
+    for lane in row_out['lanes']:
+      for p7_index in row_out['p7_index_list']:
+        for p5_index in row_out['p5_index_list']:
+          group_map.setdefault( ( row_out['sample_name'], lane, p7_index, p5_index ), set() ).add( process_group )
+
+  # Report each sample and set of process groups once.
+  conflicts = {}
+  for ( sample_name, lane, p7_index, p5_index ), process_groups in group_map.items():
+    if( len( process_groups ) > 1 ):
+      conflicts.setdefault( ( sample_name, tuple( sorted( process_groups ) ) ), [] ).append( ( lane, p7_index, p5_index ) )
+  if( len( conflicts ) == 0 ):
+    return( 0 )
+
+  print( 'Error: sample name in more than one process_group with the same lane, p7 well, and p5 well', file=sys.stderr )
+  print( '       (the demultiplexer cannot separate these process groups; rename the samples or use', file=sys.stderr )
+  print( '       distinct lanes or PCR wells)', file=sys.stderr )
+  for ( sample_name, process_groups ), keys in sorted( conflicts.items() ):
+    ( lane, p7_index, p5_index ) = min( keys )
+    print( '  sample %s process_groups %s share %d lane/p7/p5 combination(s), first: lane %d p7 %s p5 %s' %
+           ( sample_name, ', '.join( str( i ) for i in process_groups ), len( keys ), lane,
+             index_string_to_well_string( str( p7_index ), True, True ) if p7_index > 0 else 'none',
+             index_string_to_well_string( str( p5_index ), False, True ) if p5_index > 0 else 'none' ), file=sys.stderr )
+  sys.exit( 1 )
+
 
 # OK
 def dump_row_out_list( row_out_list ):
@@ -2422,6 +2467,7 @@ if __name__ == '__main__':
 
   row_out_list = make_samplesheet_indexes( column_name_list = column_name_list, samplesheet_row_list = samplesheet_row_list, number_lanes = args.number_lanes )
   check_pcr_indexes( row_out_list )
+  check_process_group_collisions( row_out_list )
   wrap_groups_dict = get_wrap_groups( row_out_list )
   write_samplesheet_json_format( open( filename_out, 'w' ), column_name_list, samplesheet_row_list, row_out_list, wrap_groups_dict, level = args.level, number_lanes = args.number_lanes, sequencer_run_directory = args.run_dir, sequencer_class = args.sequencer_class )
   samplesheet_report( samplesheet_row_list, row_out_list, wrap_groups_dict, args )
